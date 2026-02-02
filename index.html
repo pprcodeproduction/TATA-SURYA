@@ -1,0 +1,860 @@
+<!doctype html>
+<html lang="id" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Penjelajah Tata Surya 3D</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="/_sdk/element_sdk.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&amp;family=Exo+2:wght@300;400;600&amp;display=swap" rel="stylesheet">
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Exo 2', sans-serif;
+    }
+    
+    .font-orbitron {
+      font-family: 'Orbitron', monospace;
+    }
+    
+    .space-bg {
+      background: radial-gradient(ellipse at center, #0a0a1a 0%, #000005 100%);
+    }
+    
+    .glass-panel {
+      background: rgba(10, 20, 40, 0.85);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(100, 200, 255, 0.2);
+      box-shadow: 0 8px 32px rgba(0, 100, 200, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+    
+    .planet-btn {
+      transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .planet-btn::before {
+      content: '';
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(135deg, transparent 40%, rgba(255,255,255,0.1) 50%, transparent 60%);
+      transform: translateX(-100%);
+      transition: transform 0.6s;
+    }
+    
+    .planet-btn:hover::before {
+      transform: translateX(100%);
+    }
+    
+    .planet-btn:hover {
+      transform: scale(1.05);
+      box-shadow: 0 0 30px currentColor;
+    }
+    
+    .planet-btn.active {
+      box-shadow: 0 0 40px currentColor, inset 0 0 20px rgba(255,255,255,0.1);
+    }
+    
+    .glow-text {
+      text-shadow: 0 0 20px currentColor, 0 0 40px currentColor;
+    }
+    
+    .info-card {
+      animation: slideIn 0.5s ease-out;
+    }
+    
+    @keyframes slideIn {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+    
+    @keyframes pulse-ring {
+      0% { transform: scale(0.8); opacity: 1; }
+      100% { transform: scale(1.4); opacity: 0; }
+    }
+    
+    .pulse-ring {
+      animation: pulse-ring 2s infinite;
+    }
+    
+    .orbit-line {
+      stroke-dasharray: 10 5;
+      animation: orbit-dash 20s linear infinite;
+    }
+    
+    @keyframes orbit-dash {
+      to { stroke-dashoffset: -100; }
+    }
+    
+    #canvas-container {
+      position: absolute;
+      inset: 0;
+    }
+    
+    .control-btn {
+      width: 50px;
+      height: 50px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 12px;
+      background: rgba(30, 60, 100, 0.6);
+      border: 1px solid rgba(100, 200, 255, 0.3);
+      color: #7dd3fc;
+      font-size: 1.25rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+    
+    .control-btn:hover {
+      background: rgba(50, 100, 150, 0.8);
+      transform: scale(1.1);
+    }
+    
+    .control-btn:active {
+      transform: scale(0.95);
+    }
+    
+    .stat-value {
+      font-family: 'Orbitron', monospace;
+      background: linear-gradient(90deg, #7dd3fc, #38bdf8);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      background-clip: text;
+    }
+    
+    .scrollbar-hide::-webkit-scrollbar {
+      display: none;
+    }
+    
+    .scrollbar-hide {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full w-full space-bg text-white overflow-hidden">
+  <div id="app" class="relative h-full w-full"><!-- 3D Canvas Container -->
+   <div id="canvas-container"></div><!-- Top Header -->
+   <header class="absolute top-0 left-0 right-0 z-10 p-4">
+    <div class="glass-panel rounded-2xl p-4 flex items-center justify-between max-w-6xl mx-auto">
+     <div class="flex items-center gap-4">
+      <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center text-2xl">
+       🚀
+      </div>
+      <div>
+       <h1 id="app-title" class="font-orbitron text-xl font-bold text-cyan-300 glow-text">Penjelajah Tata Surya</h1>
+       <p id="welcome-msg" class="text-xs text-gray-400">Selamat datang di petualangan luar angkasa!</p>
+      </div>
+     </div>
+     <div class="flex items-center gap-6">
+      <div class="text-center">
+       <p class="text-xs text-gray-400">Jarak dari Matahari</p>
+       <p id="distance-display" class="stat-value text-lg">-- AU</p>
+      </div>
+      <div class="text-center">
+       <p class="text-xs text-gray-400">Kecepatan Orbital</p>
+       <p id="speed-display" class="stat-value text-lg">-- km/s</p>
+      </div>
+      <div class="text-center hidden sm:block">
+       <p class="text-xs text-gray-400">Gaya Gravitasi</p>
+       <p id="gravity-display" class="stat-value text-lg">-- m/s²</p>
+      </div>
+      <div class="text-center hidden md:block">
+       <p class="text-xs text-gray-400">Waktu Simulasi</p>
+       <p id="time-display" class="stat-value text-lg">Hari 0</p>
+      </div>
+     </div>
+    </div>
+   </header><!-- Planet Selection Panel -->
+   <div class="absolute left-4 top-1/2 -translate-y-1/2 z-10">
+    <div class="glass-panel rounded-2xl p-3 flex flex-col gap-3">
+     <p class="text-xs text-center text-gray-400 font-semibold">PILIH PLANET</p><button id="btn-sun" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-yellow-500 to-orange-600 flex items-center justify-center text-2xl" style="color: #fbbf24;" title="Matahari"> ☀️ </button> <button id="btn-mercury" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-gray-600 to-gray-800 flex items-center justify-center text-2xl" style="color: #9ca3af;" title="Merkurius"> ☿️ </button> <button id="btn-venus" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-yellow-400 to-orange-500 flex items-center justify-center text-2xl" style="color: #fbbf24;" title="Venus"> ♀️ </button> <button id="btn-earth" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-blue-500 to-green-500 flex items-center justify-center text-2xl active" style="color: #3b82f6;" title="Bumi"> 🌍 </button> <button id="btn-moon" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-gray-400 to-gray-600 flex items-center justify-center text-2xl" style="color: #9ca3af;" title="Bulan"> 🌙 </button> <button id="btn-mars" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-red-500 to-orange-700 flex items-center justify-center text-2xl" style="color: #ef4444;" title="Mars"> 🔴 </button>
+     <div class="border-t border-cyan-800/50 pt-2"></div><button id="btn-jupiter" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-orange-600 to-amber-700 flex items-center justify-center text-2xl" style="color: #d97706;" title="Jupiter"> ♃ </button> <button id="btn-saturn" class="planet-btn w-14 h-14 rounded-xl bg-gradient-to-br from-yellow-500 to-amber-600 flex items-center justify-center text-2xl" style="color: #f59e0b;" title="Saturnus"> ♄ </button>
+    </div>
+   </div><!-- Navigation Controls -->
+   <div class="absolute right-4 top-1/2 -translate-y-1/2 z-10">
+    <div class="glass-panel rounded-2xl p-3 flex flex-col gap-2">
+     <p class="text-xs text-center text-gray-400 font-semibold mb-1">NAVIGASI</p>
+     <div class="flex flex-col items-center gap-1"><button id="nav-up" class="control-btn" title="Putar ke atas">↑</button>
+      <div class="flex gap-1"><button id="nav-left" class="control-btn" title="Putar ke kiri">←</button> <button id="nav-reset" class="control-btn text-sm" title="Reset tampilan">⟲</button> <button id="nav-right" class="control-btn" title="Putar ke kanan">→</button>
+      </div><button id="nav-down" class="control-btn" title="Putar ke bawah">↓</button>
+     </div>
+     <div class="border-t border-cyan-800/50 my-2 pt-2 flex flex-col gap-1"><button id="zoom-in" class="control-btn w-full" title="Perbesar">+</button> <button id="zoom-out" class="control-btn w-full" title="Perkecil">−</button>
+     </div>
+     <div class="border-t border-cyan-800/50 pt-2"><button id="toggle-orbits" class="control-btn w-full text-sm" title="Tampilkan/Sembunyikan Orbit">◎</button>
+     </div>
+    </div>
+   </div><!-- Info Panel -->
+   <div class="absolute bottom-4 left-4 right-4 z-10">
+    <div id="info-panel" class="glass-panel rounded-2xl p-5 max-w-4xl mx-auto info-card">
+     <div class="flex flex-col md:flex-row gap-6"><!-- Planet Info -->
+      <div class="flex-1">
+       <div class="flex items-center gap-3 mb-3"><span id="planet-icon" class="text-4xl">🌍</span>
+        <div>
+         <h2 id="planet-name" class="font-orbitron text-2xl font-bold text-cyan-300">Bumi</h2>
+         <p id="planet-subtitle" class="text-sm text-gray-400">Planet Ketiga dari Matahari</p>
+        </div>
+       </div>
+       <p id="planet-desc" class="text-sm text-gray-300 leading-relaxed">Bumi adalah satu-satunya planet yang diketahui memiliki kehidupan. Dengan atmosfer yang kaya oksigen dan air cair di permukaannya, Bumi adalah rumah bagi jutaan spesies makhluk hidup.</p>
+      </div><!-- Stats Grid -->
+      <div class="grid grid-cols-2 gap-3 min-w-[280px]">
+       <div class="bg-cyan-950/50 rounded-xl p-3 text-center">
+        <p class="text-xs text-gray-400">Diameter</p>
+        <p id="stat-diameter" class="stat-value text-lg">12,742 km</p>
+       </div>
+       <div class="bg-cyan-950/50 rounded-xl p-3 text-center">
+        <p class="text-xs text-gray-400">Massa</p>
+        <p id="stat-mass" class="stat-value text-sm">5.97 × 10²⁴ kg</p>
+       </div>
+       <div class="bg-cyan-950/50 rounded-xl p-3 text-center">
+        <p class="text-xs text-gray-400">Periode Orbital</p>
+        <p id="stat-orbital" class="stat-value text-lg">365.25 hari</p>
+       </div>
+       <div class="bg-cyan-950/50 rounded-xl p-3 text-center">
+        <p class="text-xs text-gray-400">Gravitasi</p>
+        <p id="stat-gravity" class="stat-value text-lg">9.8 m/s²</p>
+       </div>
+      </div>
+     </div><!-- Educational Section -->
+     <div class="mt-4 pt-4 border-t border-cyan-800/30">
+      <div class="flex items-center gap-2 mb-2"><span class="text-lg">📚</span>
+       <h3 class="font-orbitron text-sm text-cyan-400">Tahukah Kamu?</h3>
+      </div>
+      <p id="edu-fact" class="text-sm text-gray-300">Bumi bergerak mengelilingi Matahari dengan kecepatan rata-rata 29.78 km/detik. Ini berarti dalam satu jam, Bumi sudah menempuh jarak lebih dari 107,000 km!</p>
+     </div>
+    </div>
+   </div><!-- Speed Control -->
+   <div class="absolute bottom-4 right-4 z-10 hidden md:block">
+    <div class="glass-panel rounded-xl p-3">
+     <p class="text-xs text-gray-400 mb-2 text-center">Kecepatan Simulasi</p>
+     <div class="flex gap-2"><button id="speed-slow" class="px-3 py-1 rounded-lg bg-cyan-900/50 text-cyan-300 text-sm hover:bg-cyan-800/50 transition">0.5×</button> <button id="speed-normal" class="px-3 py-1 rounded-lg bg-cyan-600 text-white text-sm">1×</button> <button id="speed-fast" class="px-3 py-1 rounded-lg bg-cyan-900/50 text-cyan-300 text-sm hover:bg-cyan-800/50 transition">2×</button> <button id="speed-ultra" class="px-3 py-1 rounded-lg bg-cyan-900/50 text-cyan-300 text-sm hover:bg-cyan-800/50 transition">5×</button>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+    // Default configuration
+    const defaultConfig = {
+      title_text: 'Penjelajah Tata Surya',
+      welcome_message: 'Selamat datang di petualangan luar angkasa!',
+      primary_color: '#0e7490',
+      secondary_color: '#164e63',
+      text_color: '#7dd3fc',
+      accent_color: '#22d3ee',
+      background_color: '#020617'
+    };
+
+    let config = { ...defaultConfig };
+
+    // Celestial body data with realistic physics
+    const celestialBodies = {
+      sun: {
+        name: 'Matahari',
+        icon: '☀️',
+        subtitle: 'Bintang Pusat Tata Surya',
+        description: 'Matahari adalah bintang yang menjadi pusat tata surya kita. Dengan suhu permukaan sekitar 5,500°C dan suhu inti mencapai 15 juta°C, Matahari menghasilkan energi melalui fusi nuklir hidrogen menjadi helium.',
+        diameter: '1,392,700 km',
+        mass: '1.99 × 10³⁰ kg',
+        orbital: '- hari',
+        gravity: '274 m/s²',
+        distanceAU: 0,
+        orbitalSpeed: 0,
+        fact: 'Cahaya Matahari membutuhkan waktu sekitar 8 menit 20 detik untuk mencapai Bumi. Jika Matahari tiba-tiba padam, kita baru akan mengetahuinya setelah lebih dari 8 menit!',
+        color: 0xffdd00,
+        size: 2,
+        orbitRadius: 0,
+        massKg: 1.989e30,
+        gravityAccel: 274
+      },
+      mercury: {
+        name: 'Merkurius',
+        icon: '☿️',
+        subtitle: 'Planet Terdekat Matahari',
+        description: 'Merkurius adalah planet terkecil dan terdekat dengan Matahari. Suhu permukaannya bervariasi ekstrem, dari -180°C malam hingga 430°C siang hari karena hampir tidak memiliki atmosfer.',
+        diameter: '4,879 km',
+        mass: '3.30 × 10²³ kg',
+        orbital: '88 hari',
+        gravity: '3.70 m/s²',
+        distanceAU: 0.387,
+        orbitalSpeed: 47.87,
+        fact: 'Merkurius berputar sangat lambat! Satu hari Merkurius lebih lama daripada satu tahunnya. Ini berarti Merkurius menyelesaikan orbitnya mengelilingi Matahari lebih cepat daripada menyelesaikan satu rotasi!',
+        color: 0x8c7853,
+        size: 0.18,
+        orbitRadius: 4.5,
+        massKg: 3.3011e23,
+        gravityAccel: 3.70
+      },
+      venus: {
+        name: 'Venus',
+        icon: '♀️',
+        subtitle: 'Planet Kembar Bumi',
+        description: 'Venus mirip dengan Bumi dalam ukuran tetapi jauh berbeda dalam kondisinya. Dengan atmosfer yang sangat tebal penuh karbon dioksida dan tekanan permukaan 92 atm, Venus adalah tempat terdingin di tata surya untuk kehidupan.',
+        diameter: '12,104 km',
+        mass: '4.87 × 10²⁴ kg',
+        orbital: '225 hari',
+        gravity: '8.87 m/s²',
+        distanceAU: 0.723,
+        orbitalSpeed: 35.02,
+        fact: 'Venus berputar mundur (rotasi retrograd) dan berputar sangat lambat. Satu hari Venus adalah 243 hari Bumi, lebih lama dari satu tahun Venusnya (225 hari)!',
+        color: 0xffc649,
+        size: 0.48,
+        orbitRadius: 6,
+        massKg: 4.8675e24,
+        gravityAccel: 8.87
+      },
+      earth: {
+        name: 'Bumi',
+        icon: '🌍',
+        subtitle: 'Planet Ketiga dari Matahari',
+        description: 'Bumi adalah satu-satunya planet yang diketahui memiliki kehidupan. Dengan atmosfer yang kaya oksigen dan air cair di permukaannya, Bumi adalah rumah bagi jutaan spesies makhluk hidup.',
+        diameter: '12,742 km',
+        mass: '5.97 × 10²⁴ kg',
+        orbital: '365.25 hari',
+        gravity: '9.8 m/s²',
+        distanceAU: 1,
+        orbitalSpeed: 29.78,
+        fact: 'Bumi bergerak mengelilingi Matahari dengan kecepatan rata-rata 29.78 km/detik. Ini berarti dalam satu jam, Bumi sudah menempuh jarak lebih dari 107,000 km!',
+        color: 0x4a90d9,
+        size: 0.5,
+        orbitRadius: 8,
+        massKg: 5.972e24,
+        gravityAccel: 9.8
+      },
+      moon: {
+        name: 'Bulan',
+        icon: '🌙',
+        subtitle: 'Satelit Alami Bumi',
+        description: 'Bulan adalah satu-satunya satelit alami Bumi dan objek terdekat di luar angkasa. Permukaannya dipenuhi kawah akibat tumbukan meteor selama miliaran tahun.',
+        diameter: '3,474 km',
+        mass: '7.35 × 10²² kg',
+        orbital: '27.3 hari',
+        gravity: '1.62 m/s²',
+        distanceAU: 1.00257,
+        orbitalSpeed: 1.022,
+        fact: 'Bulan menjauh dari Bumi sekitar 3.8 cm setiap tahunnya. Miliaran tahun yang lalu, Bulan berada jauh lebih dekat dan terlihat jauh lebih besar di langit!',
+        color: 0xcccccc,
+        size: 0.15,
+        orbitRadius: 1.5,
+        parent: 'earth',
+        massKg: 7.342e22,
+        gravityAccel: 1.62
+      },
+      mars: {
+        name: 'Mars',
+        icon: '🔴',
+        subtitle: 'Planet Merah',
+        description: 'Mars dikenal sebagai "Planet Merah" karena warna permukaannya yang kemerahan akibat oksida besi. Mars memiliki gunung tertinggi di tata surya, Olympus Mons, setinggi 21.9 km.',
+        diameter: '6,779 km',
+        mass: '6.42 × 10²³ kg',
+        orbital: '687 hari',
+        gravity: '3.71 m/s²',
+        distanceAU: 1.524,
+        orbitalSpeed: 24.07,
+        fact: 'Satu hari di Mars (disebut "sol") hampir sama dengan hari di Bumi, yaitu 24 jam 37 menit. Namun satu tahun Mars setara dengan 687 hari Bumi!',
+        color: 0xc1440e,
+        size: 0.35,
+        orbitRadius: 12,
+        massKg: 6.4171e23,
+        gravityAccel: 3.71
+      },
+      jupiter: {
+        name: 'Jupiter',
+        icon: '♃',
+        subtitle: 'Planet Raksasa Gas',
+        description: 'Jupiter adalah planet terbesar di tata surya. Dengan massa lebih dari 318 kali Bumi, Jupiter memiliki 95 bulan yang diketahui. Badai besar yang terkenal, Bintik Merah Besar, telah berlangsung selama ratusan tahun.',
+        diameter: '139,820 km',
+        mass: '1.898 × 10²⁷ kg',
+        orbital: '12 tahun',
+        gravity: '24.79 m/s²',
+        distanceAU: 5.203,
+        orbitalSpeed: 13.07,
+        fact: 'Jupiter memancarkan lebih banyak energi daripada yang diterima dari Matahari! Ini karena panas sisa dari pembentukannya tetap ada di dalam planet ini.',
+        color: 0xc88b3a,
+        size: 1.2,
+        orbitRadius: 20,
+        massKg: 1.898e27,
+        gravityAccel: 24.79
+      },
+      saturn: {
+        name: 'Saturnus',
+        icon: '♄',
+        subtitle: 'Planet Bercincin',
+        description: 'Saturnus terkenal karena sistem cincinnya yang spektakuler yang terbuat dari miliaran partikel es dan batu. Planet ini adalah yang terjauh yang dapat dilihat dengan mata telanjang dari Bumi.',
+        diameter: '116,460 km',
+        mass: '5.683 × 10²⁶ kg',
+        orbital: '29 tahun',
+        gravity: '10.44 m/s²',
+        distanceAU: 9.537,
+        orbitalSpeed: 9.68,
+        fact: 'Saturnus adalah satu-satunya planet yang lebih ringan dari air! Jika ada samudera yang cukup besar, Saturnus akan terapung di atasnya!',
+        color: 0xf4d47d,
+        size: 1.0,
+        orbitRadius: 28,
+        massKg: 5.6834e26,
+        gravityAccel: 10.44,
+        hasRings: true
+      }
+    };
+
+    // Three.js scene setup
+    let scene, camera, renderer, controls;
+    let planets = {};
+    let orbits = {};
+    let selectedPlanet = 'earth';
+    let simulationSpeed = 1;
+    let simulationTime = 0;
+    let showOrbits = true;
+    let cameraAngle = { theta: 0, phi: Math.PI / 4 };
+    let cameraDistance = 25;
+    let targetCameraDistance = 25;
+    let isDragging = false;
+    let previousMousePosition = { x: 0, y: 0 };
+
+    function initThreeJS() {
+      const container = document.getElementById('canvas-container');
+      
+      // Scene
+      scene = new THREE.Scene();
+      
+      // Camera
+      camera = new THREE.PerspectiveCamera(60, container.clientWidth / container.clientHeight, 0.1, 1000);
+      updateCameraPosition();
+      
+      // Renderer
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+      
+      // Lights
+      const ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+      scene.add(ambientLight);
+      
+      const sunLight = new THREE.PointLight(0xffffee, 2, 100);
+      sunLight.position.set(0, 0, 0);
+      scene.add(sunLight);
+      
+      // Create stars background
+      createStars();
+      
+      // Create celestial bodies
+      createCelestialBodies();
+      
+      // Create orbit lines
+      createOrbits();
+      
+      // Handle resize
+      window.addEventListener('resize', onWindowResize);
+      
+      // Mouse/Touch controls
+      renderer.domElement.addEventListener('mousedown', onMouseDown);
+      renderer.domElement.addEventListener('mousemove', onMouseMove);
+      renderer.domElement.addEventListener('mouseup', onMouseUp);
+      renderer.domElement.addEventListener('wheel', onMouseWheel);
+      renderer.domElement.addEventListener('touchstart', onTouchStart, { passive: false });
+      renderer.domElement.addEventListener('touchmove', onTouchMove, { passive: false });
+      renderer.domElement.addEventListener('touchend', onTouchEnd);
+      
+      // Start animation
+      animate();
+    }
+
+    function createStars() {
+      const starsGeometry = new THREE.BufferGeometry();
+      const starsMaterial = new THREE.PointsMaterial({
+        color: 0xffffff,
+        size: 0.1,
+        transparent: true,
+        opacity: 0.8
+      });
+      
+      const starsVertices = [];
+      for (let i = 0; i < 5000; i++) {
+        const x = (Math.random() - 0.5) * 200;
+        const y = (Math.random() - 0.5) * 200;
+        const z = (Math.random() - 0.5) * 200;
+        starsVertices.push(x, y, z);
+      }
+      
+      starsGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starsVertices, 3));
+      const stars = new THREE.Points(starsGeometry, starsMaterial);
+      scene.add(stars);
+    }
+
+    function createCelestialBodies() {
+      for (const [key, data] of Object.entries(celestialBodies)) {
+        const geometry = new THREE.SphereGeometry(data.size, 32, 32);
+        
+        let material;
+        if (key === 'sun') {
+          material = new THREE.MeshBasicMaterial({ 
+            color: data.color,
+            emissive: data.color,
+            emissiveIntensity: 1
+          });
+        } else {
+          material = new THREE.MeshStandardMaterial({ 
+            color: data.color,
+            roughness: 0.8,
+            metalness: 0.1
+          });
+        }
+        
+        const mesh = new THREE.Mesh(geometry, material);
+        
+        // Add glow for sun
+        if (key === 'sun') {
+          const glowGeometry = new THREE.SphereGeometry(data.size * 1.2, 32, 32);
+          const glowMaterial = new THREE.MeshBasicMaterial({
+            color: 0xffaa00,
+            transparent: true,
+            opacity: 0.3
+          });
+          const glow = new THREE.Mesh(glowGeometry, glowMaterial);
+          mesh.add(glow);
+        }
+        
+        scene.add(mesh);
+        planets[key] = mesh;
+      }
+    }
+
+    function createOrbits() {
+      for (const [key, data] of Object.entries(celestialBodies)) {
+        if (data.orbitRadius > 0 && !data.parent) {
+          const curve = new THREE.EllipseCurve(0, 0, data.orbitRadius, data.orbitRadius, 0, 2 * Math.PI, false, 0);
+          const points = curve.getPoints(100);
+          const geometry = new THREE.BufferGeometry().setFromPoints(points);
+          
+          const material = new THREE.LineBasicMaterial({
+            color: 0x4a90d9,
+            transparent: true,
+            opacity: 0.3
+          });
+          
+          const orbit = new THREE.Line(geometry, material);
+          orbit.rotation.x = Math.PI / 2;
+          scene.add(orbit);
+          orbits[key] = orbit;
+        }
+      }
+      
+      // Moon orbit around Earth
+      const moonOrbitCurve = new THREE.EllipseCurve(0, 0, celestialBodies.moon.orbitRadius, celestialBodies.moon.orbitRadius, 0, 2 * Math.PI, false, 0);
+      const moonOrbitPoints = moonOrbitCurve.getPoints(50);
+      const moonOrbitGeometry = new THREE.BufferGeometry().setFromPoints(moonOrbitPoints);
+      const moonOrbitMaterial = new THREE.LineBasicMaterial({
+        color: 0xcccccc,
+        transparent: true,
+        opacity: 0.2
+      });
+      const moonOrbit = new THREE.Line(moonOrbitGeometry, moonOrbitMaterial);
+      moonOrbit.rotation.x = Math.PI / 2;
+      orbits['moonOrbit'] = moonOrbit;
+      scene.add(moonOrbit);
+    }
+
+    function updateCameraPosition() {
+      cameraDistance += (targetCameraDistance - cameraDistance) * 0.1;
+      
+      const x = cameraDistance * Math.sin(cameraAngle.phi) * Math.cos(cameraAngle.theta);
+      const y = cameraDistance * Math.cos(cameraAngle.phi);
+      const z = cameraDistance * Math.sin(cameraAngle.phi) * Math.sin(cameraAngle.theta);
+      
+      camera.position.set(x, y, z);
+      camera.lookAt(0, 0, 0);
+    }
+
+    function onMouseDown(event) {
+      isDragging = true;
+      previousMousePosition = { x: event.clientX, y: event.clientY };
+    }
+
+    function onMouseMove(event) {
+      if (!isDragging) return;
+      
+      const deltaX = event.clientX - previousMousePosition.x;
+      const deltaY = event.clientY - previousMousePosition.y;
+      
+      cameraAngle.theta += deltaX * 0.005;
+      cameraAngle.phi = Math.max(0.1, Math.min(Math.PI - 0.1, cameraAngle.phi + deltaY * 0.005));
+      
+      previousMousePosition = { x: event.clientX, y: event.clientY };
+    }
+
+    function onMouseUp() {
+      isDragging = false;
+    }
+
+    function onMouseWheel(event) {
+      targetCameraDistance = Math.max(5, Math.min(50, targetCameraDistance + event.deltaY * 0.02));
+    }
+
+    let touchStartDistance = 0;
+    
+    function onTouchStart(event) {
+      if (event.touches.length === 1) {
+        isDragging = true;
+        previousMousePosition = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      } else if (event.touches.length === 2) {
+        touchStartDistance = Math.hypot(
+          event.touches[0].clientX - event.touches[1].clientX,
+          event.touches[0].clientY - event.touches[1].clientY
+        );
+      }
+      event.preventDefault();
+    }
+
+    function onTouchMove(event) {
+      if (event.touches.length === 1 && isDragging) {
+        const deltaX = event.touches[0].clientX - previousMousePosition.x;
+        const deltaY = event.touches[0].clientY - previousMousePosition.y;
+        
+        cameraAngle.theta += deltaX * 0.005;
+        cameraAngle.phi = Math.max(0.1, Math.min(Math.PI - 0.1, cameraAngle.phi + deltaY * 0.005));
+        
+        previousMousePosition = { x: event.touches[0].clientX, y: event.touches[0].clientY };
+      } else if (event.touches.length === 2) {
+        const currentDistance = Math.hypot(
+          event.touches[0].clientX - event.touches[1].clientX,
+          event.touches[0].clientY - event.touches[1].clientY
+        );
+        
+        const delta = touchStartDistance - currentDistance;
+        targetCameraDistance = Math.max(5, Math.min(50, targetCameraDistance + delta * 0.05));
+        touchStartDistance = currentDistance;
+      }
+      event.preventDefault();
+    }
+
+    function onTouchEnd() {
+      isDragging = false;
+    }
+
+    function onWindowResize() {
+      const container = document.getElementById('canvas-container');
+      camera.aspect = container.clientWidth / container.clientHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(container.clientWidth, container.clientHeight);
+    }
+
+    function animate() {
+      requestAnimationFrame(animate);
+      
+      simulationTime += 0.01 * simulationSpeed;
+      
+      // Update planet positions with Kepler's laws approximation
+      for (const [key, data] of Object.entries(celestialBodies)) {
+        if (planets[key]) {
+          if (key === 'sun') {
+            planets[key].position.set(0, 0, 0);
+            planets[key].rotation.y += 0.001 * simulationSpeed;
+          } else if (data.parent === 'earth') {
+            // Moon orbits Earth
+            const earthPos = planets.earth.position;
+            const moonAngle = simulationTime * 2;
+            planets[key].position.x = earthPos.x + Math.cos(moonAngle) * data.orbitRadius;
+            planets[key].position.z = earthPos.z + Math.sin(moonAngle) * data.orbitRadius;
+            planets[key].position.y = earthPos.y;
+            
+            // Update moon orbit position
+            if (orbits['moonOrbit']) {
+              orbits['moonOrbit'].position.copy(earthPos);
+            }
+          } else {
+            // Orbital speed based on Kepler's third law (simplified)
+            const angularSpeed = 0.1 / Math.sqrt(data.orbitRadius);
+            const angle = simulationTime * angularSpeed;
+            planets[key].position.x = Math.cos(angle) * data.orbitRadius;
+            planets[key].position.z = Math.sin(angle) * data.orbitRadius;
+            planets[key].rotation.y += 0.01 * simulationSpeed;
+          }
+        }
+      }
+      
+      // Toggle orbit visibility
+      for (const orbit of Object.values(orbits)) {
+        orbit.visible = showOrbits;
+      }
+      
+      updateCameraPosition();
+      updateDisplays();
+      renderer.render(scene, camera);
+    }
+
+    function updateDisplays() {
+      const data = celestialBodies[selectedPlanet];
+      document.getElementById('distance-display').textContent = data.distanceAU.toFixed(3) + ' AU';
+      document.getElementById('speed-display').textContent = data.orbitalSpeed.toFixed(2) + ' km/s';
+      document.getElementById('gravity-display').textContent = data.gravityAccel.toFixed(2) + ' m/s²';
+      document.getElementById('time-display').textContent = 'Hari ' + Math.floor(simulationTime * 10);
+    }
+
+    function selectPlanet(planetKey) {
+      selectedPlanet = planetKey;
+      const data = celestialBodies[planetKey];
+      
+      // Update UI
+      document.getElementById('planet-icon').textContent = data.icon;
+      document.getElementById('planet-name').textContent = data.name;
+      document.getElementById('planet-subtitle').textContent = data.subtitle;
+      document.getElementById('planet-desc').textContent = data.description;
+      document.getElementById('stat-diameter').textContent = data.diameter;
+      document.getElementById('stat-mass').textContent = data.mass;
+      document.getElementById('stat-orbital').textContent = data.orbital;
+      document.getElementById('stat-gravity').textContent = data.gravity;
+      document.getElementById('edu-fact').textContent = data.fact;
+      
+      // Update button states
+      document.querySelectorAll('.planet-btn').forEach(btn => btn.classList.remove('active'));
+      document.getElementById('btn-' + planetKey).classList.add('active');
+      
+      // Animate info panel
+      const infoPanel = document.getElementById('info-panel');
+      infoPanel.style.animation = 'none';
+      infoPanel.offsetHeight;
+      infoPanel.style.animation = 'slideIn 0.5s ease-out';
+    }
+
+    function setSimulationSpeed(speed) {
+      simulationSpeed = speed;
+      document.querySelectorAll('[id^="speed-"]').forEach(btn => {
+        btn.classList.remove('bg-cyan-600', 'text-white');
+        btn.classList.add('bg-cyan-900/50', 'text-cyan-300');
+      });
+      
+      const speedMap = { 0.5: 'slow', 1: 'normal', 2: 'fast', 5: 'ultra' };
+      const btn = document.getElementById('speed-' + speedMap[speed]);
+      if (btn) {
+        btn.classList.remove('bg-cyan-900/50', 'text-cyan-300');
+        btn.classList.add('bg-cyan-600', 'text-white');
+      }
+    }
+
+    // Initialize everything
+    function init() {
+      initThreeJS();
+      selectPlanet('earth');
+      
+      // Planet selection buttons
+      document.getElementById('btn-sun').addEventListener('click', () => selectPlanet('sun'));
+      document.getElementById('btn-mercury').addEventListener('click', () => selectPlanet('mercury'));
+      document.getElementById('btn-venus').addEventListener('click', () => selectPlanet('venus'));
+      document.getElementById('btn-earth').addEventListener('click', () => selectPlanet('earth'));
+      document.getElementById('btn-moon').addEventListener('click', () => selectPlanet('moon'));
+      document.getElementById('btn-mars').addEventListener('click', () => selectPlanet('mars'));
+      document.getElementById('btn-jupiter').addEventListener('click', () => selectPlanet('jupiter'));
+      document.getElementById('btn-saturn').addEventListener('click', () => selectPlanet('saturn'));
+      
+      // Navigation controls
+      document.getElementById('nav-up').addEventListener('click', () => {
+        cameraAngle.phi = Math.max(0.1, cameraAngle.phi - 0.2);
+      });
+      document.getElementById('nav-down').addEventListener('click', () => {
+        cameraAngle.phi = Math.min(Math.PI - 0.1, cameraAngle.phi + 0.2);
+      });
+      document.getElementById('nav-left').addEventListener('click', () => {
+        cameraAngle.theta -= 0.2;
+      });
+      document.getElementById('nav-right').addEventListener('click', () => {
+        cameraAngle.theta += 0.2;
+      });
+      document.getElementById('nav-reset').addEventListener('click', () => {
+        cameraAngle = { theta: 0, phi: Math.PI / 4 };
+        targetCameraDistance = 25;
+      });
+      
+      // Zoom controls
+      document.getElementById('zoom-in').addEventListener('click', () => {
+        targetCameraDistance = Math.max(5, targetCameraDistance - 3);
+      });
+      document.getElementById('zoom-out').addEventListener('click', () => {
+        targetCameraDistance = Math.min(50, targetCameraDistance + 3);
+      });
+      
+      // Orbit toggle
+      document.getElementById('toggle-orbits').addEventListener('click', () => {
+        showOrbits = !showOrbits;
+        const btn = document.getElementById('toggle-orbits');
+        btn.style.opacity = showOrbits ? '1' : '0.5';
+      });
+      
+      // Speed controls
+      document.getElementById('speed-slow').addEventListener('click', () => setSimulationSpeed(0.5));
+      document.getElementById('speed-normal').addEventListener('click', () => setSimulationSpeed(1));
+      document.getElementById('speed-fast').addEventListener('click', () => setSimulationSpeed(2));
+      document.getElementById('speed-ultra').addEventListener('click', () => setSimulationSpeed(5));
+    }
+
+    // Element SDK integration
+    async function onConfigChange(newConfig) {
+      document.getElementById('app-title').textContent = newConfig.title_text || defaultConfig.title_text;
+      document.getElementById('welcome-msg').textContent = newConfig.welcome_message || defaultConfig.welcome_message;
+    }
+
+    function mapToCapabilities(cfg) {
+      return {
+        recolorables: [
+          {
+            get: () => cfg.background_color || defaultConfig.background_color,
+            set: (v) => { cfg.background_color = v; window.elementSdk.setConfig({ background_color: v }); }
+          },
+          {
+            get: () => cfg.secondary_color || defaultConfig.secondary_color,
+            set: (v) => { cfg.secondary_color = v; window.elementSdk.setConfig({ secondary_color: v }); }
+          },
+          {
+            get: () => cfg.text_color || defaultConfig.text_color,
+            set: (v) => { cfg.text_color = v; window.elementSdk.setConfig({ text_color: v }); }
+          },
+          {
+            get: () => cfg.primary_color || defaultConfig.primary_color,
+            set: (v) => { cfg.primary_color = v; window.elementSdk.setConfig({ primary_color: v }); }
+          },
+          {
+            get: () => cfg.accent_color || defaultConfig.accent_color,
+            set: (v) => { cfg.accent_color = v; window.elementSdk.setConfig({ accent_color: v }); }
+          }
+        ],
+        borderables: [],
+        fontEditable: undefined,
+        fontSizeable: undefined
+      };
+    }
+
+    function mapToEditPanelValues(cfg) {
+      return new Map([
+        ['title_text', cfg.title_text || defaultConfig.title_text],
+        ['welcome_message', cfg.welcome_message || defaultConfig.welcome_message]
+      ]);
+    }
+
+    // Initialize SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities,
+        mapToEditPanelValues
+      });
+      config = window.elementSdk.config || defaultConfig;
+    }
+
+    // Start the app
+    init();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9c78857a674e5e29',t:'MTc3MDAyMzA3MC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
